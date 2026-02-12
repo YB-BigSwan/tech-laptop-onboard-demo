@@ -20,41 +20,18 @@
   "build": {
     "appId": "com.yourcompany.laptop-bootstrap",
     "productName": "Laptop Bootstrap",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "out/**/*"
-    ],
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
-        {
-          "target": "dmg",
-          "arch": ["x64", "arm64", "universal"]
-        },
-        {
-          "target": "zip",
-          "arch": ["x64", "arm64", "universal"]
-        }
+        "dmg",
+        "zip"
       ],
-      "icon": "build/icon.icns"
-    },
-    "dmg": {
-      "contents": [
-        {
-          "x": 130,
-          "y": 220
-        },
-        {
-          "x": 410,
-          "y": 220,
-          "type": "link",
-          "path": "/Applications"
-        }
+      "files": [
+        "out/**/*",
+        "package.json"
       ]
-    }
-  },
+  }
+},
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
@@ -65,8 +42,8 @@
     "@electron-toolkit/eslint-config": "^2.1.0",
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@vitejs/plugin-react": "^5.1.1",
-    "electron": "^39.2.6",
-    "electron-builder": "^26.0.12",
+    "electron": "^40.4.0",
+    "electron-builder": "^26.7.0",
     "electron-vite": "^5.0.0",
     "eslint": "^9.39.1",
     "eslint-plugin-react": "^7.37.5",
@@ -78,3 +55,4 @@
     "vite": "^7.2.6"
   }
 }
+

@@ -1,24 +1,42 @@
 /* eslint-disable no-unused-vars */
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import AnsiToHtml from 'ansi-to-html'
 import './App.css'
 
 const convert = new AnsiToHtml({
-  fg: '#ecf0f1',
-  bg: '#1a252f',
+  fg: '#cdd6f4', // text
+  bg: '#181825', // mantle
   newline: false,
   escapeXML: true,
-  stream: false
+  stream: false,
+  colors: [
+    '#45475a', // 0 black    (surface1)
+    '#f38ba8', // 1 red
+    '#a6e3a1', // 2 green
+    '#f9e2af', // 3 yellow
+    '#89b4fa', // 4 blue
+    '#cba6f7', // 5 magenta  (mauve)
+    '#89dceb', // 6 cyan     (sky)
+    '#bac2de', // 7 white    (subtext1)
+    '#585b70', // 8 bright black  (surface2)
+    '#f38ba8', // 9 bright red
+    '#a6e3a1', // 10 bright green
+    '#f9e2af', // 11 bright yellow
+    '#89b4fa', // 12 bright blue
+    '#cba6f7', // 13 bright magenta
+    '#89dceb', // 14 bright cyan
+    '#cdd6f4' // 15 bright white (text)
+  ]
 })
 
 const progressSteps = [
-  { title: 'Step 1', status: 'Checking git installation...' },
-  { title: 'Step 2', status: 'Cloning repository...' },
-  { title: 'Step 3', status: 'Installing Homebrew...' },
-  { title: 'Step 4', status: 'Installing packages...' },
-  { title: 'Step 5', status: 'Installing applications...' },
-  { title: 'Step 6', status: 'Configuring environment...' },
-  { title: 'Step 7', status: 'Setup complete!' }
+  { title: 'Prerequisites', status: 'Checking git & cloning repo...' },
+  { title: 'Homebrew', status: 'Setting up Homebrew...' },
+  { title: 'CLI Packages', status: 'Installing CLI packages...' },
+  { title: 'GUI Applications', status: 'Installing GUI applications...' },
+  { title: 'Cloud & Shell', status: 'Setting up gcloud & Oh My Zsh...' },
+  { title: 'Dotfiles & Extensions', status: 'Configuring dotfiles & VS Code...' },
+  { title: 'Complete', status: 'Setup complete!' }
 ]
 
 function App() {
@@ -40,55 +58,70 @@ function App() {
     }
   }, [logs])
 
-  // Listen for log output
+  // Helper to advance steps — marks all prior steps as complete
+  const advanceToStep = useCallback((targetStep) => {
+    setCurrentStep((prev) => {
+      if (prev >= targetStep) return prev
+      setSteps((prevSteps) => {
+        const newSteps = [...prevSteps]
+        // Complete all steps before the target
+        for (let i = 0; i <= prev; i++) {
+          if (i >= 0 && newSteps[i].state !== 'complete' && newSteps[i].state !== 'failed') {
+            newSteps[i] = { state: 'complete', status: 'Complete' }
+          }
+        }
+        // Set target as in-progress
+        newSteps[targetStep] = {
+          state: 'in-progress',
+          status: progressSteps[targetStep].status
+        }
+        return newSteps
+      })
+      return targetStep
+    })
+  }, [])
+
+  // Listen for log output with proper cleanup
   useEffect(() => {
-    const handleLogOutput = (data) => {
+    const handler = window.electronAPI.onLogOutput((data) => {
       setLogs((prev) => [...prev, data])
 
-      const logLower = data.toLowerCase()
+      const log = data.toString()
 
-      if (logLower.includes('cloning') || logLower.includes('clone')) {
-        setCurrentStep((prev) => {
-          if (prev < 1) {
-            if (prev === 0) updateStepState(0, 'complete', 'Complete')
-            updateStepState(1, 'in-progress', progressSteps[1].status)
-            return 1
-          }
-          return prev
-        })
-      } else if (logLower.includes('homebrew')) {
-        setCurrentStep((prev) => {
-          if (prev < 2) {
-            if (prev === 1) updateStepState(1, 'complete', 'Complete')
-            updateStepState(2, 'in-progress', progressSteps[2].status)
-            return 2
-          }
-          return prev
-        })
-      } else if (logLower.includes('installing') || logLower.includes('install:')) {
-        setCurrentStep((prev) => {
-          if (prev < 4) {
-            if (prev === 2) updateStepState(2, 'complete', 'Complete')
-            if (prev === 3) updateStepState(3, 'complete', 'Complete')
-            updateStepState(4, 'in-progress', progressSteps[4].status)
-            return 4
-          }
-          return prev
-        })
-      } else if (logLower.includes('configuring') || logLower.includes('setup')) {
-        setCurrentStep((prev) => {
-          if (prev < 5) {
-            if (prev === 4) updateStepState(4, 'complete', 'Complete')
-            updateStepState(5, 'in-progress', progressSteps[5].status)
-            return 5
-          }
-          return prev
-        })
+      // Step 0 (Prerequisites) is set by handleStart before bootstrap runs.
+
+      // Step 1: Homebrew — script outputs "Step 1/7: Checking Homebrew"
+      if (log.includes('Step 1/7')) {
+        advanceToStep(1)
+      }
+      // Step 2: CLI packages — script outputs "Step 2/7: Installing CLI packages"
+      if (log.includes('Step 2/7')) {
+        advanceToStep(2)
+      }
+      // Step 3: GUI applications — script outputs "Step 3/7: Installing GUI applications"
+      if (log.includes('Step 3/7')) {
+        advanceToStep(3)
+      }
+      // Step 4: gcloud + Oh My Zsh — script outputs "Step 4/7" and "Step 5/7"
+      if (log.includes('Step 4/7') || log.includes('Step 5/7')) {
+        advanceToStep(4)
+      }
+      // Step 5: Dotfiles + VS Code extensions — script outputs "Step 6/7" and "Step 7"
+      if (log.includes('Step 6/7') || log.includes('Step 7')) {
+        advanceToStep(5)
+      }
+      // Step 6: Complete — script outputs "Setup Complete!"
+      if (log.includes('Setup Complete!')) {
+        advanceToStep(6)
+      }
+    })
+
+    return () => {
+      if (handler && window.electronAPI.removeLogOutput) {
+        window.electronAPI.removeLogOutput(handler)
       }
     }
-
-    window.electronAPI.onLogOutput(handleLogOutput)
-  }, [])
+  }, [advanceToStep])
 
   const updateStepState = (stepIndex, state, statusText) => {
     setSteps((prev) => {
@@ -154,7 +187,7 @@ function App() {
 
           if (installResult.needsRestart) {
             updateStepState(0, 'failed', 'Needs restart')
-            setStatusMessage('Please complete the installation and restart this app')
+            setStatusMessage('Please complete the installation and re-run')
             setShowStatus(true)
             setLogs((prev) => [...prev, '⚠️  Installation in progress\n'])
             setLogs((prev) => [
@@ -199,16 +232,19 @@ function App() {
 
       await window.electronAPI.runBootstrap(trimmedUrl)
 
-      for (let i = 1; i < progressSteps.length; i++) {
+      for (let i = 0; i < progressSteps.length; i++) {
         updateStepState(i, 'complete', 'Complete')
       }
 
       setStatusMessage('✓ Setup completed successfully!')
       setShowStatus(true)
     } catch (error) {
-      if (currentStep >= 0) {
-        updateStepState(currentStep, 'failed', 'Failed')
-      }
+      setCurrentStep((prev) => {
+        if (prev >= 0) {
+          updateStepState(prev, 'failed', 'Failed')
+        }
+        return prev
+      })
       setStatusMessage(`✗ Setup failed: ${error.message}`)
       setShowStatus(true)
       setLogs((prev) => [...prev, `\nFATAL ERROR: ${error.message}\n`])
@@ -226,7 +262,7 @@ function App() {
             id="repoUrl"
             value={repoUrl}
             onChange={(e) => setRepoUrl(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && !isRunning && handleStart()}
+            onKeyDown={(e) => e.key === 'Enter' && !isRunning && handleStart()}
             disabled={isRunning}
             placeholder="https://github.com/YB-BigSwan/tech-onboard-test-scripts"
             autoFocus
@@ -257,7 +293,7 @@ function App() {
         <div ref={logOutputRef} className="log-output">
           {logs.length === 0 ? (
             <span style={{ color: 'var(--ctp-overlay0)', fontStyle: 'italic' }}>
-              logs go here with ansi to html
+              Waiting for bootstrap to start...
             </span>
           ) : (
             logs.map((log, index) => (

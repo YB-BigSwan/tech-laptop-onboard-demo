@@ -7,7 +7,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkBrew: () => ipcRenderer.invoke('check-brew'),
   installBrew: () => ipcRenderer.invoke('install-brew'),
   runBootstrap: (repoUrl) => ipcRenderer.invoke('run-bootstrap', repoUrl),
-  onLogOutput: (callback) => ipcRenderer.on('log-output', (event, data) => callback(data))
+  onLogOutput: (callback) => {
+    const handler = (event, data) => callback(data)
+    ipcRenderer.on('log-output', handler)
+    return handler
+  },
+  removeLogOutput: (handler) => {
+    ipcRenderer.removeListener('log-output', handler)
+  }
 })
-
-// We'll import ansi-to-html in the renderer instead

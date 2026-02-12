@@ -231,29 +231,30 @@ ipcMain.handle('run-bootstrap', async (event, repoUrl) => {
     mainWindow.webContents.send('log-output', `Password received\n`)
 
     const expectScript = `#!/usr/bin/expect -f
-log_user 0
-set timeout -1
-spawn bash ${bootstrapPath}
-expect {
-  "Password:" {
-    send "${password}\\r"
-    exp_continue
-  }
-  "Press RETURN" {
-    send "\\r"
-    exp_continue
-  }
-  "RETURN" {
-    send "\\r"
-    exp_continue
-  }
-  "to continue" {
-    send "\\r"
-    exp_continue
-  }
-  eof
-}
-`
+      encoding system utf-8
+      fconfigure stdout -encoding utf-8
+      set timeout -1
+      spawn bash ${bootstrapPath}
+      expect {
+        "Password:" {
+          send "${password}\\r"
+          exp_continue
+        }
+        "Press RETURN" {
+          send "\\r"
+          exp_continue
+        }
+        "RETURN" {
+          send "\\r"
+          exp_continue
+        }
+        "to continue" {
+          send "\\r"
+          exp_continue
+        }
+        eof
+      }
+      `
 
     const expectScriptPath = path.join(tempDir, 'run-with-password.exp')
     fs.writeFileSync(expectScriptPath, expectScript, { mode: 0o755 })
@@ -266,7 +267,9 @@ expect {
         cwd: tempDir,
         env: {
           ...process.env,
-          USER: process.env.USER || process.env.LOGNAME
+          USER: process.env.USER || process.env.LOGNAME,
+          LANG: 'en_US.UTF-8',
+          LC_ALL: 'en_US.UTF-8'
         }
       })
 
