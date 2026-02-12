@@ -247,15 +247,12 @@ ipcMain.handle('run-bootstrap', async (event, repoUrl) => {
         }
       })
 
-      let passwordSent = false
-
       ptyProcess.onData((data) => {
         mainWindow.webContents.send('log-output', data)
 
-        // Auto-respond to password prompts
-        if (!passwordSent && /[Pp]assword[:\s]/i.test(data)) {
+        // Auto-respond to password prompts (can happen multiple times)
+        if (/[Pp]assword[:\s]/i.test(data)) {
           ptyProcess.write(password + '\r')
-          passwordSent = true
         }
 
         // Auto-respond to "Press RETURN" / "to continue" prompts
