@@ -7,6 +7,7 @@ import path from 'path'
 import simpleGit from 'simple-git'
 import { fileURLToPath } from 'url'
 import { dirname } from 'path'
+import pty from 'node-pty'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -24,7 +25,6 @@ function createWindow() {
     }
   })
 
-  // In development, electron-vite handles the URL
   if (process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
@@ -229,42 +229,16 @@ ipcMain.handle('run-bootstrap', async (event, repoUrl) => {
     }
 
     mainWindow.webContents.send('log-output', `Password received\n`)
-
-    const expectScript = `#!/usr/bin/expect -f
-      encoding system utf-8
-      fconfigure stdout -encoding utf-8
-      set timeout -1
-      spawn bash ${bootstrapPath}
-      expect {
-        "Password:" {
-          send "${password}\\r"
-          exp_continue
-        }
-        "Press RETURN" {
-          send "\\r"
-          exp_continue
-        }
-        "RETURN" {
-          send "\\r"
-          exp_continue
-        }
-        "to continue" {
-          send "\\r"
-          exp_continue
-        }
-        eof
-      }
-      `
-
-    const expectScriptPath = path.join(tempDir, 'run-with-password.exp')
-    fs.writeFileSync(expectScriptPath, expectScript, { mode: 0o755 })
-
     mainWindow.webContents.send('log-output', `\nExecuting bootstrap.sh...\n`)
     mainWindow.webContents.send('log-output', `${'='.repeat(50)}\n`)
 
     return new Promise((resolve, reject) => {
-      const bootstrap = spawn('expect', [expectScriptPath], {
+      const ptyProcess = pty.spawn('bash', [bootstrapPath], {
+        name: 'xterm-256color',
+        cols: 120,
+        rows: 30,
         cwd: tempDir,
+        encoding: 'utf8',
         env: {
           ...process.env,
           USER: process.env.USER || process.env.LOGNAME,
@@ -273,29 +247,35 @@ ipcMain.handle('run-bootstrap', async (event, repoUrl) => {
         }
       })
 
-      bootstrap.stdout.on('data', (data) => {
-        mainWindow.webContents.send('log-output', data.toString())
-      })
+      let passwordSent = false
 
-      bootstrap.stderr.on('data', (data) => {
-        mainWindow.webContents.send('log-output', data.toString())
-      })
+      ptyProcess.onData((data) => {
+        mainWindow.webContents.send('log-output', data)
 
-      bootstrap.on('close', (code) => {
-        mainWindow.webContents.send('log-output', `\n${'='.repeat(50)}`)
-
-        try {
-          fs.unlinkSync(expectScriptPath)
-        } catch (e) {
-          // Ignore
+        // Auto-respond to password prompts
+        if (!passwordSent && /[Pp]assword[:\s]/i.test(data)) {
+          ptyProcess.write(password + '\r')
+          passwordSent = true
         }
 
-        if (code === 0) {
+        // Auto-respond to "Press RETURN" / "to continue" prompts
+        if (/Press RETURN|RETURN|to continue/i.test(data)) {
+          ptyProcess.write('\r')
+        }
+      })
+
+      ptyProcess.onExit(({ exitCode }) => {
+        mainWindow.webContents.send('log-output', `\n${'='.repeat(50)}`)
+
+        if (exitCode === 0) {
           mainWindow.webContents.send('log-output', `\n✓ Bootstrap completed successfully!\n`)
           resolve({ success: true, message: 'Bootstrap completed successfully' })
         } else {
-          mainWindow.webContents.send('log-output', `\n✗ Bootstrap failed with exit code ${code}\n`)
-          reject(new Error(`Bootstrap script exited with code ${code}`))
+          mainWindow.webContents.send(
+            'log-output',
+            `\n✗ Bootstrap failed with exit code ${exitCode}\n`
+          )
+          reject(new Error(`Bootstrap script exited with code ${exitCode}`))
         }
 
         try {
@@ -304,11 +284,6 @@ ipcMain.handle('run-bootstrap', async (event, repoUrl) => {
         } catch (err) {
           mainWindow.webContents.send('log-output', `Warning: Could not clean up ${tempDir}\n`)
         }
-      })
-
-      bootstrap.on('error', (error) => {
-        mainWindow.webContents.send('log-output', `ERROR: ${error.message}\n`)
-        reject(error)
       })
     })
   } catch (error) {
